@@ -53,31 +53,27 @@ def render_arabic(text):
     bidi_text = get_display(reshaped_text)
     return bidi_text
 
-# --- كود إنشاء الـ PDF المبوب (حسب المعيار) ---
+# --- كود إنشاء الـ PDF المبوب (نسخة فرنسية متوافقة لتفادي مشاكل الخطوط في السيرفر) ---
 def generate_pdf_report(output_data, config_dict, group_by="supplier"):
     buffer = BytesIO()
     doc = SimpleDocTemplate(buffer, pagesize=A4, rightMargin=40, leftMargin=40, topMargin=40, bottomMargin=40)
     elements = []
     
-    font_path = "C:\\Windows\\Fonts\\arial.ttf"
-    try:
-        pdfmetrics.registerFont(TTFont('ArabicFont', font_path))
-        font_name = 'ArabicFont'
-    except:
-        font_name = 'Helvetica'
+    # الاعتماد الكلي على خط Helvetica العالمي تفادياً لمشكلة المربعات في السيرفرات السحابية
+    font_name = 'Helvetica'
         
     styles = getSampleStyleSheet()
     title_style = ParagraphStyle(
-        'Title', fontName=font_name, fontSize=22, alignment=1, textColor=colors.HexColor('#2E4053'), spaceAfter=20, spaceBefore=10
+        'Title', fontName=font_name, fontSize=20, alignment=1, textColor=colors.HexColor('#2E4053'), spaceAfter=20, spaceBefore=10
     )
     supp_title_style = ParagraphStyle(
-        'SuppTitle', fontName=font_name, fontSize=18, alignment=2, textColor=colors.HexColor('#8E44AD'), spaceAfter=15, spaceBefore=30
+        'SuppTitle', fontName=font_name, fontSize=16, alignment=0, textColor=colors.HexColor('#8E44AD'), spaceAfter=15, spaceBefore=30
     )
     bus_title_style = ParagraphStyle(
-        'BusTitle', fontName=font_name, fontSize=14, alignment=2, textColor=colors.HexColor('#D35400'), spaceAfter=10, spaceBefore=15
+        'BusTitle', fontName=font_name, fontSize=14, alignment=0, textColor=colors.HexColor('#D35400'), spaceAfter=10, spaceBefore=15
     )
     
-    elements.append(Paragraph(render_arabic("التفصيل اليومي لحركة الحافلات"), title_style))
+    elements.append(Paragraph("Rapport Routier Detaillé - Suivi des Bus", title_style))
     
     # تجميع الحافلات حسب المعيار المختار
     groups = {}
@@ -86,20 +82,20 @@ def generate_pdf_report(output_data, config_dict, group_by="supplier"):
         
         if group_by == "zone":
             g_key = bus_info.get("zone", "").strip()
-            g_prefix = "📍 الدائرة الجغرافية (خط السير): "
-            if not g_key: g_key = "بدون مسار محدد"
+            g_prefix = "📍 Ligne / Trajet : "
+            if not g_key: g_key = "Trajet Non-Defini"
         else:
             g_key = bus_info.get("supplier", "").strip()
-            g_prefix = "🏢 الممون / الفاتورة: "
-            if not g_key: g_key = "بدون ممون"
+            g_prefix = "🏢 Fournisseur / Facture : "
+            if not g_key: g_key = "Sans Fournisseur"
             
         if g_key not in groups:
             groups[g_key] = []
         groups[g_key].append(bus_id)
         
     for g_key, buses in groups.items():
-        # عنوان القسم 
-        elements.append(Paragraph(render_arabic(f"{g_prefix}{g_key}"), supp_title_style))
+        # عنوان القسم بالفرنسية
+        elements.append(Paragraph(f"{g_prefix}<b>{g_key}</b>", supp_title_style))
         
         g_total_days = 0
         g_total_cycles = 0
@@ -109,11 +105,20 @@ def generate_pdf_report(output_data, config_dict, group_by="supplier"):
             stats_df = output_data[bus_id]
             if stats_df.empty: continue
             
-            elements.append(Paragraph(render_arabic(f"🚍 حافلة رقم: {bus_id}"), bus_title_style))
+            elements.append(Paragraph(f"🚌 Bus N° : {bus_id}", bus_title_style))
             
-            table_data = [[render_arabic('عدد الدورات'), render_arabic('التاريخ')]]
+            table_data = [["Nombre de Cycles", "Date (Jour)"]]
             for _, row in stats_df.iterrows():
-                table_data.append([str(row['الدورات_اليومية']), render_arabic(str(row['التاريخ']))])
+                date_str = str(row['التاريخ'])
+                # معالجة وتعريب الخلاصة المتضمنة في الإكسل
+                if "الإجمالي" in date_str:
+                    try:
+                        days_n = date_str.split('(')[1].split(' ')[0]
+                        date_str = f"Total ({days_n} Jours Actifs)"
+                    except:
+                        date_str = "Total General"
+                        
+                table_data.append([str(row['الدورات_اليومية']), date_str])
                 
             t = Table(table_data, colWidths=[200, 200])
             t.setStyle(TableStyle([
@@ -139,10 +144,10 @@ def generate_pdf_report(output_data, config_dict, group_by="supplier"):
             g_total_days += len(stats_df) - 1 # استثناء صف الإجمالي من العد
             g_total_cycles += stats_df.iloc[-1]['الدورات_اليومية']
             
-        # جدول الخلاصة لكل قسم
+        # جدول الخلاصة لكل قسم بالفرنسية
         elements.append(Spacer(1, 5))
         sum_table = [
-            [render_arabic('الإجمالي الكلي للدورات'), render_arabic('الإجمالي الكلي للأيام الفعّالة')],
+            ["Total des Cycles", "Total Jours de Travail"],
             [str(g_total_cycles), str(g_total_days)]
         ]
         ts = Table(sum_table, colWidths=[200, 200])
